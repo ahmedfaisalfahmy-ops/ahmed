@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'screens/home.dart';
+import 'screens/people.dart';
+import 'screens/report.dart';
+import 'screens/sheets.dart';
+import 'screens/sms_screen.dart';
+import 'screens/wallets.dart';
+import 'store.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = await Store.load();
+  runApp(StoreScope(store: store, child: const KhaznaApp()));
+}
+
+const kBrand = Color(0xFF0F5C4A);
+const kGold = Color(0xFFC9971C);
+
+class KhaznaApp extends StatelessWidget {
+  const KhaznaApp({super.key});
+
+  ThemeData _theme(Brightness b) {
+    final scheme = ColorScheme.fromSeed(seedColor: kBrand, brightness: b);
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
+      cardTheme: const CardThemeData(margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'الخزنة',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('ar', 'EG'),
+      supportedLocales: const [Locale('ar', 'EG')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
+      home: const Shell(),
+    );
+  }
+}
+
+class Shell extends StatefulWidget {
+  const Shell({super.key});
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  int _tab = 0;
+
+  static const _titles = ['الخزنة', 'فلوسي فين', 'ليك وعليك', 'التقرير', 'رسايل البنك'];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(_titles[_tab], style: const TextStyle(fontWeight: FontWeight.w800))),
+      body: IndexedStack(
+        index: _tab,
+        children: const [HomeScreen(), WalletsScreen(), PeopleScreen(), ReportScreen(), SmsScreen()],
+      ),
+      floatingActionButton: _tab == 0 || _tab == 3
+          ? FloatingActionButton.extended(
+              onPressed: () => showTxSheet(context),
+              icon: const Icon(Icons.add),
+              label: const Text('سجّل حركة'),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'الرئيسية'),
+          NavigationDestination(
+              icon: Icon(Icons.account_balance_wallet_outlined),
+              selectedIcon: Icon(Icons.account_balance_wallet),
+              label: 'فلوسي'),
+          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'ليك وعليك'),
+          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: 'التقرير'),
+          NavigationDestination(icon: Icon(Icons.sms_outlined), selectedIcon: Icon(Icons.sms), label: 'الرسايل'),
+        ],
+      ),
+    );
+  }
+}
