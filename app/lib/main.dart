@@ -7,6 +7,8 @@ import 'screens/report.dart';
 import 'screens/sheets.dart';
 import 'screens/sms_screen.dart';
 import 'screens/wallets.dart';
+import 'sms.dart';
+import 'sms_sync.dart';
 import 'store.dart';
 
 Future<void> main() async {
@@ -56,8 +58,64 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _firstRun());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _sync();
+  }
+
+  Future<void> _firstRun() async {
+    final s = StoreScope.read(context);
+    if (s.smsAsked) return _sync();
+    final yes = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('أقرا رسايل البنك والمحافظ؟'),
+        content: const Text(
+            'الخزنة يقدر يقرا رسايل البنوك وفودافون كاش وإنستاباي ويسجّل كل حركة لوحده: '
+            'استلام ولا إرسال ولا شراء ولا سحب، ومن أنهي حساب.\n\n'
+            'الرسايل بتتقري على موبايلك بس، ومش بتتبعت لأي حد.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('مش دلوقتي')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ماشي، اقرا')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (yes == true && await SmsReader.requestPermission()) {
+      await s.setSms(on: true);
+      await _sync();
+    } else {
+      await s.markSmsAsked();
+    }
+  }
+
+  Future<void> _sync() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final n = await SmsSync.run(StoreScope.read(context));
+    if (n != null && n > 0) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('اتسجّل $n حركة جديدة من الرسايل'),
+        action: SnackBarAction(label: 'شوفها', onPressed: () => setState(() => _tab = 4)),
+      ));
+    }
+  }
 
   static const _titles = ['الخزنة', 'فلوسي فين', 'ليك وعليك', 'التقرير', 'رسايل البنك'];
 

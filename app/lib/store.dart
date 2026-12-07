@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
+import 'sms.dart';
 
 /// Single source of truth. Every mutation goes through a method here,
 /// which saves to disk and then notifies listeners.
@@ -21,6 +22,12 @@ class Store extends ChangeNotifier {
   double goldGrams = 0;
   int goldPrice = 0; // piasters per gram
   int creditLimit = 0, creditDrawn = 0, creditPaid = 0;
+
+  /// SMS auto-reading: 0 = off. Messages older than this only go to reports (history).
+  int smsEnabledAt = 0;
+  bool smsAsked = false;
+  int lastScan = 0;
+  bool get smsOn => smsEnabledAt > 0;
 
   static Future<Store> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -66,6 +73,9 @@ class Store extends ChangeNotifier {
         'cl': creditLimit,
         'cd': creditDrawn,
         'cp': creditPaid,
+        'smsOn': smsEnabledAt,
+        'smsAsked': smsAsked,
+        'scan': lastScan,
       };
 
   void _fromJson(Map<String, dynamic> j) {
@@ -81,6 +91,9 @@ class Store extends ChangeNotifier {
     creditLimit = (j['cl'] as int?) ?? 0;
     creditDrawn = (j['cd'] as int?) ?? 0;
     creditPaid = (j['cp'] as int?) ?? 0;
+    smsEnabledAt = (j['smsOn'] as int?) ?? 0;
+    smsAsked = (j['smsAsked'] as bool?) ?? false;
+    lastScan = (j['scan'] as int?) ?? 0;
   }
 
   Future<void> _persist() => _prefs.setString(_key, jsonEncode(_toJson()));
@@ -144,6 +157,7 @@ class Store extends ChangeNotifier {
   }
 
   void _apply(Tx t, int dir) {
+    if (t.noBal) return;
     final a = account(t.accId);
     switch (t.kind) {
       case TxKind.income:
@@ -169,16 +183,102 @@ class Store extends ChangeNotifier {
     return _commit();
   }
 
-  Future<void> skipSms(String key) {
-    handledSms.add(key);
+  /// Changes what a transaction belongs to (job or personal category) and its note.
+  Future<void> retagTx(Tx t, {String? jobId, String? cat, required String note}) {
+    final i = txs.indexWhere((x) => x.id == t.id);
+    if (i >= 0) txs[i] = t.copyWith(jobId: jobId, cat: cat, note: note, clearTag: true);
     return _commit();
+  }
+
+  // ---------- SMS ----------
+  Future<void> setSms({required bool on}) {
+    smsAsked = true;
+    smsEnabledAt = on ? DateTime.now().millisecondsSinceEpoch : 0;
+    return _commit();
+  }
+
+  Future<void> markSmsAsked() {
+    smsAsked = true;
+    return _commit();
+  }
+
+  Account _accountFor(SmsSource s) {
+    for (final a in accounts) {
+      if (a.smsKey == s.key) return a;
+    }
+    for (final a in accounts) {
+      if (a.smsKey == null && a.type == s.type && (a.name.contains(s.name) || s.name.contains(a.name))) {
+        a.smsKey = s.key;
+        return a;
+      }
+    }
+    if (s.type == AccType.bank) {
+      for (final a in accounts) {
+        if (a.smsKey == null && a.name == 'البنك') {
+          a
+            ..smsKey = s.key
+            ..name = s.name;
+          return a;
+        }
+      }
+    }
+    final a = Account(id: _id(), name: s.name, type: s.type, smsKey: s.key);
+    accounts.add(a);
+    return a;
+  }
+
+  /// Records every new bank / wallet SMS automatically. Returns how many transactions were added.
+  Future<int> importSms(List<(SmsMsg, ParsedSms)> items) async {
+    items.sort((a, b) => a.$1.date.compareTo(b.$1.date));
+    var added = 0;
+    for (final (m, p) in items) {
+      if (handledSms.contains(m.key)) continue;
+      handledSms.add(m.key);
+      final acc = _accountFor(p.source);
+      final ms = m.date.millisecondsSinceEpoch;
+      final kind = p.income ? TxKind.income : TxKind.expense;
+      // The same operation often sends two SMS (e.g. InstaPay + the bank). Keep the first.
+      final dup = txs.any((t) =>
+          t.auto &&
+          t.amt == p.amount &&
+          t.kind == kind &&
+          t.accId != acc.id &&
+          t.date.difference(m.date).inMinutes.abs() <= 3);
+      if (!dup) {
+        final t = Tx(
+          id: _id(),
+          kind: kind,
+          amt: p.amount,
+          accId: acc.id,
+          date: m.date,
+          cat: p.cat,
+          note: p.party ?? '',
+          label: p.label,
+          auto: true,
+          noBal: ms < smsEnabledAt || ms < acc.balAt,
+        );
+        txs.add(t);
+        _apply(t, 1);
+        added++;
+      }
+      final b = p.balance;
+      if (b != null && ms >= acc.balAt) {
+        acc
+          ..bal = b
+          ..balAt = ms;
+      }
+    }
+    lastScan = DateTime.now().millisecondsSinceEpoch;
+    await _commit();
+    return added;
   }
 
   // ---------- accounts ----------
   Future<void> saveAccount({Account? existing, required String name, required AccType type, required int bal}) {
     if (existing == null) {
-      accounts.add(Account(id: _id(), name: name, type: type, bal: bal));
+      accounts.add(Account(id: _id(), name: name, type: type, bal: bal, balAt: DateTime.now().millisecondsSinceEpoch));
     } else {
+      if (existing.bal != bal) existing.balAt = DateTime.now().millisecondsSinceEpoch;
       existing
         ..name = name
         ..type = type

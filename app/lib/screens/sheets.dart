@@ -572,3 +572,75 @@ class _JobFormState extends State<_JobForm> {
         ]),
       );
 }
+
+// ------------------------------------------------------------------ classify
+Future<void> showRetagSheet(BuildContext context, Tx t) => _sheet(context, _RetagForm(t));
+
+class _RetagForm extends StatefulWidget {
+  const _RetagForm(this.t);
+  final Tx t;
+  @override
+  State<_RetagForm> createState() => _RetagFormState();
+}
+
+class _RetagFormState extends State<_RetagForm> {
+  late final _note = TextEditingController(text: widget.t.note);
+  late String _tag = widget.t.jobId != null
+      ? 'j:${widget.t.jobId}'
+      : widget.t.cat != null
+          ? 'c:${widget.t.cat}'
+          : '';
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = StoreScope.of(context);
+    final t = widget.t;
+    final cs = Theme.of(context).colorScheme;
+    final items = [
+      const DropdownMenuItem(value: '', child: Text('مش متصنّفة')),
+      for (final j in s.jobs) DropdownMenuItem(value: 'j:${j.id}', child: Text('شغلانة: ${j.name}')),
+      for (final c in kCats) DropdownMenuItem(value: 'c:$c', child: Text('شخصي: $c')),
+    ];
+    if (!items.any((i) => i.value == _tag)) _tag = '';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _Title('${t.kind == TxKind.income ? 'داخل' : 'طالع'} ${fmt(t.amt)} جنيه'),
+      Text(
+        [
+          if (t.label != null) t.label!,
+          s.account(t.accId)?.name ?? '',
+          '${t.date.day}/${t.date.month}/${t.date.year}',
+          if (t.auto) 'من رسالة',
+        ].where((e) => e.isNotEmpty).join(' · '),
+        style: TextStyle(color: cs.onSurfaceVariant),
+      ),
+      _gap,
+      DropdownButtonFormField<String>(
+        value: _tag,
+        items: items,
+        decoration: const InputDecoration(labelText: 'تبع إيه'),
+        onChanged: (v) => setState(() => _tag = v ?? ''),
+      ),
+      _gap,
+      TextFormField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظة')),
+      _Actions(
+        label: 'احفظ',
+        onSave: () async {
+          final nav = Navigator.of(context);
+          await s.retagTx(
+            t,
+            jobId: _tag.startsWith('j:') ? _tag.substring(2) : null,
+            cat: _tag.startsWith('c:') ? _tag.substring(2) : null,
+            note: _note.text.trim(),
+          );
+          nav.pop();
+        },
+      ),
+    ]);
+  }
+}

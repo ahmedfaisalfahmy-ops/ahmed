@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../money.dart';
 import '../store.dart';
+import 'sheets.dart';
 
 const kIn = Color(0xFF138A5E);
 const kOut = Color(0xFFC0392B);
@@ -59,7 +60,7 @@ class EmptyNote extends StatelessWidget {
 
 String dateLabel(DateTime d) => '${d.day}/${d.month}';
 
-/// One transaction row; long-press deletes with Undo.
+/// One transaction row; tap to classify, long-press deletes with Undo.
 class TxTile extends StatelessWidget {
   const TxTile(this.t, {super.key});
   final Tx t;
@@ -73,12 +74,12 @@ class TxTile extends StatelessWidget {
     String sign;
     switch (t.kind) {
       case TxKind.income:
-        tag = store.job(t.jobId)?.name ?? t.cat ?? 'دخل';
+        tag = store.job(t.jobId)?.name ?? t.cat ?? (t.auto ? 'مش متصنّفة' : 'دخل');
         icon = Icons.south_west;
         color = kIn;
         sign = '+';
       case TxKind.expense:
-        tag = store.job(t.jobId)?.name ?? t.cat ?? 'مصروف';
+        tag = store.job(t.jobId)?.name ?? t.cat ?? (t.auto ? 'مش متصنّفة' : 'مصروف');
         icon = Icons.north_east;
         color = kOut;
         sign = '-';
@@ -90,8 +91,14 @@ class TxTile extends StatelessWidget {
     }
     return ListTile(
       leading: CircleAvatar(backgroundColor: color.withValues(alpha: .14), child: Icon(icon, color: color, size: 20)),
-      title: Text(t.note.isEmpty ? tag : t.note, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text('$tag · $acc · ${dateLabel(t.date)}', maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        [if (t.label != null) t.label!, if (t.note.isNotEmpty) t.note].join(' · ').ifEmpty(tag),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text('$tag · $acc · ${dateLabel(t.date)}${t.noBal ? ' · قديمة' : ''}',
+          maxLines: 1, overflow: TextOverflow.ellipsis),
+      onTap: t.kind == TxKind.transfer ? null : () => showRetagSheet(context, t),
       trailing: Text('$sign${fmt(t.amt)}', style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 15)),
       onLongPress: () async {
         final messenger = ScaffoldMessenger.of(context);
@@ -103,4 +110,8 @@ class TxTile extends StatelessWidget {
       },
     );
   }
+}
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
 }

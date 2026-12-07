@@ -42,7 +42,7 @@ class WalletsScreen extends StatelessWidget {
                   child: Icon(_typeIcon[a.type], color: _typeColor[a.type]),
                 ),
                 title: Text(a.name),
-                subtitle: Text(accTypeLabel[a.type]!),
+                subtitle: Text(a.smsKey == null ? accTypeLabel[a.type]! : '${accTypeLabel[a.type]} · بيتحدّث من الرسايل'),
                 trailing: Text(fmt(a.bal), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                 onTap: () => showAccountSheet(context, a),
               ),

@@ -12,18 +12,27 @@ enum TxKind { income, expense, transfer }
 const kCats = ['أكل', 'علاج', 'مواصلات', 'أقساط', 'جمعية', 'فواتير', 'بيت', 'لبس', 'تانية'];
 
 class Account {
-  Account({required this.id, required this.name, required this.type, this.bal = 0});
+  Account({required this.id, required this.name, required this.type, this.bal = 0, this.smsKey, this.balAt = 0});
   final String id;
   String name;
   AccType type;
   int bal;
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'type': type.name, 'bal': bal};
+  /// Which SMS source feeds this account (see kSources), if any.
+  String? smsKey;
+
+  /// When [bal] was last set to a known truth (manual edit or SMS balance), ms since epoch.
+  int balAt;
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'type': type.name, 'bal': bal, 'sms': smsKey, 'balAt': balAt};
   factory Account.fromJson(Map<String, dynamic> j) => Account(
         id: j['id'] as String,
         name: j['name'] as String,
         type: AccType.values.byName(j['type'] as String),
         bal: j['bal'] as int,
+        smsKey: j['sms'] as String?,
+        balAt: (j['balAt'] as int?) ?? 0,
       );
 }
 
@@ -67,6 +76,9 @@ class Tx {
     this.jobId,
     this.cat,
     this.note = '',
+    this.label,
+    this.auto = false,
+    this.noBal = false,
   });
   final String id;
   final TxKind kind;
@@ -78,6 +90,30 @@ class Tx {
   final String note;
   final DateTime date;
 
+  /// SMS kind: استلام، إرسال، شراء...
+  final String? label;
+
+  /// Recorded automatically from an SMS.
+  final bool auto;
+
+  /// History imported from old SMS: counts in reports, not in balances.
+  final bool noBal;
+
+  Tx copyWith({String? jobId, String? cat, String? note, bool clearTag = false}) => Tx(
+        id: id,
+        kind: kind,
+        amt: amt,
+        accId: accId,
+        toAccId: toAccId,
+        jobId: clearTag ? jobId : (jobId ?? this.jobId),
+        cat: clearTag ? cat : (cat ?? this.cat),
+        note: note ?? this.note,
+        date: date,
+        label: label,
+        auto: auto,
+        noBal: noBal,
+      );
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'kind': kind.name,
@@ -88,6 +124,9 @@ class Tx {
         'cat': cat,
         'note': note,
         'd': date.millisecondsSinceEpoch,
+        'lbl': label,
+        'auto': auto,
+        'nb': noBal,
       };
   factory Tx.fromJson(Map<String, dynamic> j) => Tx(
         id: j['id'] as String,
@@ -99,5 +138,8 @@ class Tx {
         cat: j['cat'] as String?,
         note: (j['note'] as String?) ?? '',
         date: DateTime.fromMillisecondsSinceEpoch(j['d'] as int),
+        label: j['lbl'] as String?,
+        auto: (j['auto'] as bool?) ?? false,
+        noBal: (j['nb'] as bool?) ?? false,
       );
 }

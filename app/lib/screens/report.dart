@@ -38,7 +38,10 @@ class _ReportScreenState extends State<ReportScreen> {
     ];
     final personal = <String, int>{};
     for (final t in inMonth) {
-      if (t.jobId == null && t.kind == TxKind.expense) personal[t.cat ?? 'تانية'] = (personal[t.cat ?? 'تانية'] ?? 0) + t.amt;
+      if (t.jobId == null && t.kind == TxKind.expense) {
+        final k = t.cat ?? 'مش متصنّفة';
+        personal[k] = (personal[k] ?? 0) + t.amt;
+      }
     }
     final personalIncome =
         inMonth.where((t) => t.jobId == null && t.kind == TxKind.income).fold(0, (a, t) => a + t.amt);

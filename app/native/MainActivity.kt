@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "khazna/sms").setMethodCallHandler { call, result ->
             when (call.method) {
+                "hasPermission" -> result.success(granted())
                 "requestPermission" -> {
                     if (granted()) {
                         result.success(true)
@@ -33,7 +34,9 @@ class MainActivity : FlutterActivity() {
                         result.error("denied", "READ_SMS not granted", null)
                     } else {
                         try {
-                            result.success(readInbox())
+                            val since = (call.argument<Number>("since"))?.toLong()
+                                ?: (System.currentTimeMillis() - 60L * 24 * 3600 * 1000)
+                            result.success(readInbox(since))
                         } catch (e: Exception) {
                             result.error("failed", e.message, null)
                         }
@@ -56,9 +59,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun readInbox(): List<Map<String, Any>> {
+    private fun readInbox(since: Long): List<Map<String, Any>> {
         val out = ArrayList<Map<String, Any>>()
-        val since = System.currentTimeMillis() - 60L * 24 * 3600 * 1000
         contentResolver.query(
             Uri.parse("content://sms/inbox"),
             arrayOf("address", "body", "date"),
@@ -69,7 +71,7 @@ class MainActivity : FlutterActivity() {
             val ia = c.getColumnIndex("address")
             val ib = c.getColumnIndex("body")
             val id = c.getColumnIndex("date")
-            while (c.moveToNext() && out.size < 600) {
+            while (c.moveToNext() && out.size < 2000) {
                 out.add(
                     mapOf(
                         "address" to (c.getString(ia) ?: ""),
